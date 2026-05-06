@@ -1,0 +1,113 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      // Bootstrapped admin Email or check for admin role in users collection
+      return isEmailVerified() && (
+        request.auth.token.email == 'manugestor11@gmail.com' ||
+        getUserData().role == 'admin'
+      );
+    }
+
+    function isStaff() {
+      return isEmailVerified() && (
+        isAdmin() || 
+        getUserData().role == 'staff'
+      );
+    }
+
+    // --- Entity Validations ---
+    function isValidMaintenanceTask(data) {
+      return data.keys().hasAll(['title', 'status', 'priority', 'category', 'requesterId', 'createdAt', 'updatedAt', 'groupId'])
+        && data.title is string && data.title.size() <= 200
+        && data.status in ['Not Started', 'Working on it', 'Stuck', 'Done', 'Rejected']
+        && data.priority in ['Low', 'Medium', 'High', 'Critical']
+        && data.category in ['Corrective', 'Preventive', 'Improvement', 'Electrical', 'Plumbing', 'General']
+        && data.requesterId == request.auth.uid
+        && data.groupId is string && data.groupId.size() <= 50
+        && (data.description == null || (data.description is string && data.description.size() <= 2000))
+        && (data.assigneeId == null || (data.assigneeId is string && isValidId(data.assigneeId)))
+        && (data.scheduledTime == null || data.scheduledTime is string)
+        && (data.estimatedDuration == null || data.estimatedDuration is string)
+        && (data.notifiedScheduled == null || data.notifiedScheduled is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Match Blocks ---
+
+    match /users/{userId} {
+      allow get: if isSignedIn();
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && request.auth.uid == userId 
+        && incoming().role == 'staff' // Users can't self-promote to admin
+        && incoming().email == request.auth.token.email;
+      allow update: if isSignedIn() && request.auth.uid == userId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'avatar'])
+        || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /tasks/{taskId} {
+      allow get: if isStaff();
+      allow list: if isStaff(); // Queries must filter by owner or be admin, but here we allow list if signed in (assuming shared board)
+      
+      allow create: if isStaff() 
+        && isValidId(taskId)
+        && isValidMaintenanceTask(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isStaff()
+        && (
+          isAdmin() || 
+          (
+            existing().requesterId == request.auth.uid &&
+            incoming().requesterId == existing().requesterId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            // Full update for owner
+            incoming().keys().hasAll(['title', 'status', 'priority', 'category', 'requesterId', 'createdAt', 'updatedAt', 'groupId'])
+          ) ||
+          (
+            // Limited update for others (e.g. status change)
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assigneeId', 'updatedAt', 'scheduledTime', 'estimatedDuration', 'notifiedScheduled']) &&
+            incoming().updatedAt == request.time &&
+            incoming().status in ['Not Started', 'Working on it', 'Stuck', 'Done', 'Rejected']
+          )
+        );
+
+      allow delete: if isAdmin();
+    }
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "entities": {
+    "MaintenanceTask": {
+      "title": "Maintenance Task",
+      "description": "A task representing a maintenance request or scheduled service.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "The title of the task" },
+        "description": { "type": "string", "description": "Detailed description of the task" },
+        "status": { "type": "string", "enum": ["Not Started", "Working on it", "Stuck", "Done", "Rejected"] },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High", "Critical"] },
+        "category": { "type": "string", "enum": ["Corrective", "Preventive", "Improvement", "Electrical", "Plumbing", "General"] },
+        "assigneeId": { "type": "string", "description": "UID of the user assigned to this task" },
+        "requesterId": { "type": "string", "description": "UID of the user who requested the task" },
+        "dueDate": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "groupId": { "type": "string", "description": "The ID of the group this task belongs to" },
+        "scheduledTime": { "type": "string", "description": "ISO timestamp for the scheduled start time" },
+        "estimatedDuration": { "type": "string", "description": "Human readable duration (e.g. 2h, 30m)" },
+        "notifiedScheduled": { "type": "boolean", "description": "Whether the requester has been notified about the scheduled date" }
+      },
+      "required": ["title", "status", "priority", "category", "requesterId", "createdAt", "updatedAt", "groupId"]
+    },
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Information about a user in the system.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "avatar": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin", "staff"] }
+      },
+      "required": ["name", "email", "role"]
+    }
+  },
+  "firestore": {
+    "/tasks/{taskId}": {
+      "schema": "MaintenanceTask",
+      "description": "Global list of maintenance tasks"
+    },
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profiles"
+    }
+  }
+}
