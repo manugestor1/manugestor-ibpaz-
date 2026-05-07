@@ -1,58 +1,321 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, HTTPException, Header, Request
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
+import uuid
+import string
+import random
+import httpx
 from pathlib import Path
 from pydantic import BaseModel, Field
-from typing import List
-import uuid
-from datetime import datetime
+from typing import List, Optional, Literal
+from datetime import datetime, timezone, timedelta
 
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-# MongoDB connection
 mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-# Create the main app without a prefix
 app = FastAPI()
-
-# Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
 
+EMERGENT_AUTH_URL = "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data"
 
-# Define Models
-class StatusCheck(BaseModel):
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
+# ==================== Models ====================
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+CategoryType = Literal[
+    "Eletrica", "Hidraulica", "Ar Condicionado", "Pintura",
+    "Alvenaria", "Marcenaria", "Limpeza", "Jardinagem",
+    "TI / Informatica", "Outros"
+]
+PriorityType = Literal["Baixa", "Media", "Alta", "Urgente"]
+StatusType = Literal["pendente", "em_andamento", "concluida", "cancelada"]
 
-# Add your routes to the router instead of directly to app
+
+class User(BaseModel):
+    user_id: str
+    email: str
+    name: str
+    picture: Optional[str] = None
+    created_at: datetime
+
+
+class SessionExchangeRequest(BaseModel):
+    session_id: str
+
+
+class AuthMeResponse(BaseModel):
+    user_id: str
+    email: str
+    name: str
+    picture: Optional[str] = None
+    session_token: str
+
+
+class OrderCreate(BaseModel):
+    name: str
+    phone: str
+    location: str
+    category: CategoryType
+    priority: PriorityType
+    description: str
+
+
+class OrderUpdate(BaseModel):
+    status: Optional[StatusType] = None
+    technician: Optional[str] = None
+    comment: Optional[str] = None
+
+
+class Comment(BaseModel):
+    text: str
+    author: str
+    created_at: datetime
+
+
+class Order(BaseModel):
+    id: str
+    tracking_code: str
+    name: str
+    phone: str
+    location: str
+    category: str
+    priority: str
+    description: str
+    status: str
+    technician: Optional[str] = None
+    comments: List[Comment] = []
+    created_at: datetime
+    updated_at: datetime
+
+
+class StatsResponse(BaseModel):
+    total: int
+    pendente: int
+    em_andamento: int
+    concluida: int
+    cancelada: int
+
+
+# ==================== Helpers ====================
+
+def generate_tracking_code() -> str:
+    return "MG-" + "".join(random.choices(string.ascii_uppercase + string.digits, k=6))
+
+
+async def get_current_user(authorization: Optional[str] = Header(None)) -> dict:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Missing authorization")
+    token = authorization.replace("Bearer ", "").strip()
+    session = await db.user_sessions.find_one({"session_token": token}, {"_id": 0})
+    if not session:
+        raise HTTPException(status_code=401, detail="Invalid session")
+    expires_at = session["expires_at"]
+    if isinstance(expires_at, str):
+        expires_at = datetime.fromisoformat(expires_at)
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at < datetime.now(timezone.utc):
+        raise HTTPException(status_code=401, detail="Session expired")
+    user = await db.users.find_one({"user_id": session["user_id"]}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=401, detail="User not found")
+    user["session_token"] = token
+    return user
+
+
+def serialize_order(doc: dict) -> dict:
+    doc.pop("_id", None)
+    return doc
+
+
+# ==================== Auth ====================
+
+@api_router.post("/auth/google/session", response_model=AuthMeResponse)
+async def auth_google_session(payload: SessionExchangeRequest):
+    """Exchange Emergent session_id for our session_token (mobile-friendly: returns token)."""
+    async with httpx.AsyncClient(timeout=15.0) as http:
+        try:
+            resp = await http.get(EMERGENT_AUTH_URL, headers={"X-Session-ID": payload.session_id})
+        except Exception as e:
+            raise HTTPException(status_code=502, detail=f"Auth provider unreachable: {e}")
+    if resp.status_code != 200:
+        raise HTTPException(status_code=401, detail="Invalid session_id")
+    data = resp.json()
+    email = data["email"]
+    name = data.get("name", email)
+    picture = data.get("picture")
+    session_token = data["session_token"]
+
+    existing = await db.users.find_one({"email": email}, {"_id": 0})
+    if existing:
+        user_id = existing["user_id"]
+        await db.users.update_one({"email": email}, {"$set": {"name": name, "picture": picture}})
+    else:
+        user_id = f"user_{uuid.uuid4().hex[:12]}"
+        await db.users.insert_one({
+            "user_id": user_id,
+            "email": email,
+            "name": name,
+            "picture": picture,
+            "created_at": datetime.now(timezone.utc),
+        })
+
+    expires_at = datetime.now(timezone.utc) + timedelta(days=7)
+    await db.user_sessions.update_one(
+        {"session_token": session_token},
+        {"$set": {
+            "user_id": user_id,
+            "session_token": session_token,
+            "expires_at": expires_at,
+            "created_at": datetime.now(timezone.utc),
+        }},
+        upsert=True,
+    )
+
+    return AuthMeResponse(
+        user_id=user_id, email=email, name=name, picture=picture, session_token=session_token
+    )
+
+
+@api_router.get("/auth/me", response_model=AuthMeResponse)
+async def auth_me(user: dict = None, authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    return AuthMeResponse(
+        user_id=user["user_id"],
+        email=user["email"],
+        name=user["name"],
+        picture=user.get("picture"),
+        session_token=user["session_token"],
+    )
+
+
+@api_router.post("/auth/logout")
+async def logout(authorization: Optional[str] = Header(None)):
+    if authorization and authorization.startswith("Bearer "):
+        token = authorization.replace("Bearer ", "").strip()
+        await db.user_sessions.delete_one({"session_token": token})
+    return {"ok": True}
+
+
+# ==================== Orders (Public) ====================
+
+@api_router.post("/orders", response_model=Order)
+async def create_order(payload: OrderCreate):
+    now = datetime.now(timezone.utc)
+    order = {
+        "id": str(uuid.uuid4()),
+        "tracking_code": generate_tracking_code(),
+        "name": payload.name.strip(),
+        "phone": payload.phone.strip(),
+        "location": payload.location.strip(),
+        "category": payload.category,
+        "priority": payload.priority,
+        "description": payload.description.strip(),
+        "status": "pendente",
+        "technician": None,
+        "comments": [],
+        "created_at": now,
+        "updated_at": now,
+    }
+    await db.orders.insert_one(order.copy())
+    return Order(**serialize_order(order))
+
+
+@api_router.get("/orders/track/{tracking_code}", response_model=Order)
+async def track_order(tracking_code: str):
+    order = await db.orders.find_one({"tracking_code": tracking_code.upper()}, {"_id": 0})
+    if not order:
+        raise HTTPException(status_code=404, detail="Ordem nao encontrada")
+    return Order(**order)
+
+
+# ==================== Orders (Admin) ====================
+
+@api_router.get("/orders", response_model=List[Order])
+async def list_orders(
+    status: Optional[str] = None,
+    authorization: Optional[str] = Header(None),
+):
+    await get_current_user(authorization)
+    query = {}
+    if status:
+        query["status"] = status
+    cursor = db.orders.find(query, {"_id": 0}).sort("created_at", -1)
+    docs = await cursor.to_list(1000)
+    return [Order(**d) for d in docs]
+
+
+@api_router.get("/orders/{order_id}", response_model=Order)
+async def get_order(order_id: str, authorization: Optional[str] = Header(None)):
+    await get_current_user(authorization)
+    order = await db.orders.find_one({"id": order_id}, {"_id": 0})
+    if not order:
+        raise HTTPException(status_code=404, detail="Ordem nao encontrada")
+    return Order(**order)
+
+
+@api_router.patch("/orders/{order_id}", response_model=Order)
+async def update_order(
+    order_id: str,
+    payload: OrderUpdate,
+    authorization: Optional[str] = Header(None),
+):
+    user = await get_current_user(authorization)
+    update: dict = {"updated_at": datetime.now(timezone.utc)}
+    push: dict = {}
+    if payload.status is not None:
+        update["status"] = payload.status
+    if payload.technician is not None:
+        update["technician"] = payload.technician.strip() or None
+    if payload.comment:
+        push["comments"] = {
+            "text": payload.comment.strip(),
+            "author": user["name"],
+            "created_at": datetime.now(timezone.utc),
+        }
+
+    ops: dict = {"$set": update}
+    if push:
+        ops["$push"] = push
+
+    result = await db.orders.find_one_and_update(
+        {"id": order_id}, ops, projection={"_id": 0}, return_document=True
+    )
+    if not result:
+        # motor returns updated doc when return_document=True (ReturnDocument.AFTER expected)
+        # fallback fetch
+        result = await db.orders.find_one({"id": order_id}, {"_id": 0})
+        if not result:
+            raise HTTPException(status_code=404, detail="Ordem nao encontrada")
+    return Order(**result)
+
+
+# ==================== Dashboard ====================
+
+@api_router.get("/dashboard/stats", response_model=StatsResponse)
+async def dashboard_stats(authorization: Optional[str] = Header(None)):
+    await get_current_user(authorization)
+    pipeline = [{"$group": {"_id": "$status", "count": {"$sum": 1}}}]
+    counts = {"pendente": 0, "em_andamento": 0, "concluida": 0, "cancelada": 0}
+    total = 0
+    async for row in db.orders.aggregate(pipeline):
+        if row["_id"] in counts:
+            counts[row["_id"]] = row["count"]
+        total += row["count"]
+    return StatsResponse(total=total, **counts)
+
+
 @api_router.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"message": "Manugestor IBPAZ API"}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.dict()
-    status_obj = StatusCheck(**status_dict)
-    _ = await db.status_checks.insert_one(status_obj.dict())
-    return status_obj
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    status_checks = await db.status_checks.find().to_list(1000)
-    return [StatusCheck(**status_check) for status_check in status_checks]
-
-# Include the router in the main app
 app.include_router(api_router)
 
 app.add_middleware(
@@ -63,12 +326,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
+
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
