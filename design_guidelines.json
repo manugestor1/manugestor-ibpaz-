@@ -1,0 +1,162 @@
+{
+  "project": "Manugestor IBPAZ",
+  "platform": "React Native Expo",
+  "language": "PT-BR",
+  "theme": "light",
+  "archetype": "Archetype 1 (Organic & Earthy) blended with Archetype 4 (Swiss Clarity) for the Admin Dashboard",
+  "emotional_tone": "Trustworthy, institutional, grounded, clear, and highly functional.",
+  "color_palette": {
+    "base": {
+      "background": "#F9F8F6",
+      "surface": "#FFFFFF",
+      "surface_alt": "#F3F0EC",
+      "border": "#E5E1DA"
+    },
+    "primary": {
+      "main": "#233D30",
+      "light": "#3A5A4A",
+      "dark": "#16281F",
+      "text": "#FFFFFF"
+    },
+    "secondary": {
+      "main": "#CC7A5F",
+      "light": "#D89680",
+      "text": "#FFFFFF"
+    },
+    "status": {
+      "pendente": "#D99C5B",
+      "em_andamento": "#4F46E5",
+      "concluida": "#233D30",
+      "cancelada": "#BA3F3F"
+    },
+    "text": {
+      "primary": "#1A1C1B",
+      "secondary": "#5C635F",
+      "tertiary": "#8A928D"
+    }
+  },
+  "typography": {
+    "provider": "expo-google-fonts",
+    "headings": {
+      "family": "Outfit",
+      "weights": ["600", "700"],
+      "usage": "Use tight letter spacing (tracking-tight) for all headings."
+    },
+    "body": {
+      "family": "Manrope",
+      "weights": ["400", "500"],
+      "usage": "Use for forms, list items, description texts. Slightly loose line height for readability."
+    },
+    "scale_mobile": {
+      "h1": "text-3xl (30px) leading-tight",
+      "h2": "text-2xl (24px) leading-snug",
+      "h3": "text-xl (20px) leading-snug",
+      "body_lg": "text-base (16px) leading-relaxed",
+      "body_md": "text-sm (14px) leading-relaxed",
+      "caption": "text-xs (12px) uppercase tracking-wider"
+    }
+  },
+  "layout_and_spacing": {
+    "container": "px-5 py-6",
+    "gaps": {
+      "form_fields": "gap-4",
+      "sections": "gap-8",
+      "card_internal": "gap-3"
+    },
+    "border_radius": {
+      "cards": "rounded-2xl",
+      "buttons": "rounded-xl",
+      "inputs": "rounded-xl",
+      "badges": "rounded-full"
+    },
+    "shadows": {
+      "card": "shadow-[0_4px_20px_rgba(35,61,48,0.06)]",
+      "floating_cta": "shadow-[0_-8px_30px_rgba(0,0,0,0.08)]"
+    }
+  },
+  "components": {
+    "buttons": {
+      "primary": "bg-[#233D30] text-white rounded-xl py-4 items-center justify-center font-outfit font-semibold active:opacity-80",
+      "secondary": "bg-[#F3F0EC] text-[#233D30] rounded-xl py-4 items-center justify-center font-outfit font-semibold active:opacity-80",
+      "ghost": "text-[#5C635F] py-2 px-4 active:bg-[#F3F0EC] rounded-lg"
+    },
+    "inputs": {
+      "default": "border border-[#E5E1DA] bg-white rounded-xl px-4 py-3 text-base text-[#1A1C1B] font-manrope",
+      "focus": "border-[#233D30] bg-[#F9F8F6]"
+    },
+    "cards": {
+      "service_order": "bg-white p-5 rounded-2xl border border-[#E5E1DA] mb-4 shadow-sm",
+      "dashboard_stat": "bg-white p-5 rounded-2xl border border-[#E5E1DA] flex-1 min-w-[140px]"
+    },
+    "tabs": {
+      "container": "flex-row bg-[#F3F0EC] p-1 rounded-xl",
+      "active": "bg-white shadow-sm rounded-lg py-2 px-4",
+      "inactive": "py-2 px-4 opacity-70"
+    }
+  },
+  "icons": {
+    "library": "lucide-react-native",
+    "stroke_width": "2",
+    "color_default": "#5C635F",
+    "color_active": "#233D30"
+  },
+  "screens": {
+    "public_home": {
+      "description": "Landing screen for church members to submit a maintenance request.",
+      "layout": "Hero image at the top (church context), followed by a clear bento-style card inviting the user to fill the form.",
+      "action": "Navigates to PublicFormScreen."
+    },
+    "public_form": {
+      "description": "Multi-step or long scroll form for service requests.",
+      "fields": "Nome Completo, Telefone, Local, Categoria (Select), Prioridade (Select), Descrição.",
+      "ux_rules": "Use BottomSheet for Select inputs (Categoria, Prioridade) instead of native pickers to ensure consistent UI. Floating submit button."
+    },
+    "admin_dashboard": {
+      "description": "Overview of metrics and quick access to lists.",
+      "metrics": "Total, Pendentes, Em Andamento, Concluídas.",
+      "layout": "Grid of stat cards. 'Pendente' should be highlighted."
+    },
+    "admin_orders_list": {
+      "description": "List of service orders with horizontal scrollable tabs.",
+      "tabs": ["Pendente", "Em Andamento", "Concluída", "Cancelada"],
+      "ux_rules": "When a status is changed via an action sheet or detail view, the item MUST animate out of the current list (using Reanimated Exit animation) and a Toast notification should appear."
+    },
+    "order_detail": {
+      "description": "Full view of a request for admins.",
+      "actions": "Change status, assign technician, add comments.",
+      "ux_rules": "Bottom fixed action bar for primary state transitions (e.g., 'Marcar como Concluída')."
+    }
+  },
+  "motion_and_interactions": {
+    "library": "react-native-reanimated",
+    "list_transitions": "Use Layout.springify() for list items when filtering or changing tabs.",
+    "status_change": "On status change (e.g., Em Andamento -> Concluída), trigger a success haptic feedback (expo-haptics) and visually slide the item out of the current list."
+  },
+  "media": {
+    "images": [
+      {
+        "category": "public_landing_hero",
+        "url": "https://images.unsplash.com/photo-1762967028624-d93c7b343701?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjV8MHwxfHNlYXJjaHwyfHxtb2Rlcm4lMjBjaHVyY2glMjBidWlsZGluZyUyMGFyY2hpdGVjdHVyZXxlbnwwfHx8fDE3NzgxOTQ5OTJ8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Modern church architecture for the public welcome screen header."
+      },
+      {
+        "category": "admin_empty_state",
+        "url": "https://images.unsplash.com/photo-1523705480679-b5d0cc17a656?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzNTl8MHwxfHNlYXJjaHwxfHxtYWludGVuYW5jZSUyMHRvb2xzJTIwY2xpcGJvYXJkfGVufDB8fHx8MTc3ODE5NDk5Mnww&ixlib=rb-4.1.0&q=85",
+        "description": "Clipboard to be used on empty state screens (e.g., no pending orders)."
+      }
+    ]
+  },
+  "accessibility_and_testing": {
+    "contrast": "Ensure all text against the primary Deep Forest green or Background Beige meets APCA standards.",
+    "touch_targets": "Minimum 48x48px for all interactive elements (React Native rule).",
+    "test_ids": "Apply testID property (equivalent to data-testid) in kebab-case for all buttons, inputs, and list items."
+  },
+  "instructions_to_main_agent": [
+    "Use NativeWind for styling the React Native Expo app.",
+    "Do NOT use standard HTML/Web components (no <div>, no <span>, no <section>); use standard React Native components like <View>, <Text>, <TouchableOpacity>, <ScrollView>, <TextInput>.",
+    "Implement lucide-react-native for icons.",
+    "For the automated tab transition requested by the user: Manage state using a global store (e.g., Zustand) or Context. When an order's status is updated, it should instantly reflect in the filtered lists, causing the item to gracefully disappear from the 'Em Andamento' tab and appear in 'Concluída'.",
+    "Use 'react-native-safe-area-context' to wrap screens properly.",
+    "Integrate 'expo-haptics' for tactile feedback when status buttons are pressed."
+  ]
+}
