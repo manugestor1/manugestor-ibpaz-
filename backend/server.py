@@ -284,8 +284,9 @@ async def update_order(
     if push:
         ops["$push"] = push
 
+    from pymongo import ReturnDocument
     result = await db.orders.find_one_and_update(
-        {"id": order_id}, ops, projection={"_id": 0}, return_document=True
+        {"id": order_id}, ops, projection={"_id": 0}, return_document=ReturnDocument.AFTER
     )
     if not result:
         # motor returns updated doc when return_document=True (ReturnDocument.AFTER expected)
