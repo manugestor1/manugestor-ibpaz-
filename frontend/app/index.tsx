@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   ScrollView,
   ImageBackground,
+  Image,
   Platform,
 } from "react-native";
 import { useRouter } from "expo-router";
@@ -14,7 +15,7 @@ import { Wrench, Shield, Clock, ChevronRight, UserCog } from "lucide-react-nativ
 import { colors, radius, spacing } from "../src/theme";
 
 const HERO_IMG =
-  "https://images.unsplash.com/photo-1473177104440-ffee2f376098?auto=format&fit=crop&w=1200&q=80";
+  "https://customer-assets.emergentagent.com/job_stock-admin-7/artifacts/sb6xcr0j_image.png";
 
 export default function PublicHome() {
   const router = useRouter();
@@ -22,12 +23,8 @@ export default function PublicHome() {
 
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={{ paddingBottom: 40 }}>
-      <ImageBackground
-        source={{ uri: HERO_IMG }}
-        style={[styles.hero, { paddingTop: insets.top + 24 }]}
-        imageStyle={{ opacity: 0.55 }}
-      >
-        <View style={styles.heroOverlay} />
+      <View style={[styles.hero, { paddingTop: insets.top + 24 }]}>
+        <Image source={{ uri: HERO_IMG }} style={styles.heroLogo} resizeMode="contain" />
         <View style={styles.heroContent}>
           <Text style={styles.brandTag} testID="brand-tag">IGREJA BATISTA DA PAZ</Text>
           <Text style={styles.heroTitle}>Manugestor</Text>
@@ -45,7 +42,7 @@ export default function PublicHome() {
             <ChevronRight size={20} color={colors.white} strokeWidth={2.2} />
           </TouchableOpacity>
         </View>
-      </ImageBackground>
+      </View>
 
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Como funciona</Text>
@@ -111,8 +108,21 @@ function Feature({ icon, title, desc }: { icon: React.ReactNode; title: string; 
 
 const styles = StyleSheet.create({
   scroll: { flex: 1, backgroundColor: colors.bg },
-  hero: { minHeight: 380, backgroundColor: colors.primaryDark, justifyContent: "flex-end" },
-  heroOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(22,40,31,0.55)" },
+  hero: {
+    minHeight: 480,
+    backgroundColor: "#0f4c81",
+    justifyContent: "flex-end",
+    alignItems: "stretch",
+  },
+  heroLogo: {
+    position: "absolute",
+    top: 60,
+    left: 0,
+    right: 0,
+    height: 180,
+    opacity: 0.95,
+  },
+  heroOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(7,30,55,0.0)" },
   heroContent: { padding: spacing.xl, paddingBottom: 32 },
   brandTag: {
     color: "rgba(255,255,255,0.85)",
@@ -145,7 +155,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignSelf: "flex-start",
   },
-  heroCtaText: { color: colors.primary, fontWeight: "700", fontSize: 16, marginRight: 8 },
+  heroCtaText: { color: "#0f4c81", fontWeight: "700", fontSize: 16, marginRight: 8 },
   section: { padding: spacing.xl, paddingTop: 32 },
   sectionTitle: { fontSize: 24, fontWeight: "700", color: colors.textPrimary, marginBottom: 6 },
   sectionDesc: { fontSize: 14, color: colors.textSecondary, marginBottom: 20, lineHeight: 20 },
