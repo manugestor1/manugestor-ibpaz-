@@ -1,43 +1,55 @@
 # Manugestor IBPAZ - PRD
 
 ## Overview
-Mobile maintenance request management app for Igreja Batista da Paz (Baptist Church of Peace). Members submit service requests publicly; administrators authenticate via Google to manage them.
+Mobile maintenance request management app for Igreja Batista da Paz. Public users submit service requests; admins manage them via Google login.
 
 ## Features
-- **Public**: Landing screen, maintenance request form, success screen with tracking code, public order tracking by code.
-- **Admin (Google Auth required)**: Dashboard with stats, orders list with status tabs (Pendente, Em Andamento, Concluída, Cancelada), order detail with status update / technician assignment / comments, automatic tab transition when status changes.
+### Public
+- Landing screen (with professional cathedral hero image)
+- Maintenance request form: Nome, Telefone, Local, Categoria, Prioridade, Descrição, **+ até 3 Fotos (base64)**
+- Success screen with tracking code
+- Public order tracking by tracking code
+
+### Admin (Google Auth)
+- Dashboard with stats (Pendente, Em Andamento, Concluída, Cancelada)
+- Orders list with status tabs and automatic transitions
+- Order detail: status update, technician assignment, comments, **photo gallery with zoom modal**
+
+### Notifications
+- **Email para admin** (`ibpazmanutencao@gmail.com`) ao criar nova ordem — via Resend
+  - Ativa quando `RESEND_API_KEY` for definida em `/app/backend/.env`
+  - Sem a chave: log graceful no-op (`[email-mock] Nova ordem MG-XXXX`)
 
 ## Tech Stack
-- **Frontend**: Expo SDK 54, React Native, Expo Router, TypeScript, AsyncStorage, lucide-react-native
-- **Backend**: FastAPI, MongoDB (Motor), httpx
-- **Auth**: Emergent-managed Google Auth (Bearer token via AsyncStorage)
-
-## Routes
-- `/` - Public landing
-- `/solicitacao` - Service request form
-- `/sucesso` - Confirmation screen
-- `/rastrear` - Public order tracking
-- `/admin/login` - Admin Google login
-- `/admin` - Admin dashboard
-- `/admin/orders` - Orders list with tabs
-- `/admin/orders/[id]` - Order detail with actions
+- **Frontend**: Expo SDK 54, React Native, Expo Router, TypeScript, AsyncStorage, lucide-react-native, expo-image-picker
+- **Backend**: FastAPI, MongoDB (Motor), httpx, resend
+- **Auth**: Emergent Google Auth (Bearer token via AsyncStorage)
 
 ## API Endpoints
-- POST `/api/auth/google/session` - Exchange session_id for token
-- GET `/api/auth/me` - Current user
-- POST `/api/auth/logout`
-- POST `/api/orders` - Create order (public)
-- GET `/api/orders/track/{code}` - Track by code (public)
-- GET `/api/orders` - List (admin) with `?status=` filter
-- GET `/api/orders/{id}` - Get one (admin)
-- PATCH `/api/orders/{id}` - Update status/technician/comment (admin)
-- GET `/api/dashboard/stats` - Stats (admin)
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| POST | `/api/auth/google/session` | – | Exchange session_id for token |
+| GET  | `/api/auth/me` | Bearer | Current user |
+| POST | `/api/auth/logout` | Bearer | Logout |
+| POST | `/api/orders` | – | Create order (public, accepts photos[]≤3) |
+| GET  | `/api/orders/track/{code}` | – | Public tracking |
+| GET  | `/api/orders` | Bearer | List with `?status=` filter |
+| GET  | `/api/orders/{id}` | Bearer | Get one |
+| PATCH| `/api/orders/{id}` | Bearer | Update status / technician / comment |
+| GET  | `/api/dashboard/stats` | Bearer | Stats |
 
-## Categories
-Eletrica, Hidraulica, Ar Condicionado, Pintura, Alvenaria, Marcenaria, Limpeza, Jardinagem, TI / Informatica, Outros
+## Environment (backend/.env)
+- `MONGO_URL`, `DB_NAME` (already set)
+- `RESEND_API_KEY` — opcional (empty = mock)
+- `SENDER_EMAIL` (default: `onboarding@resend.dev`)
+- `ADMIN_EMAIL` = `ibpazmanutencao@gmail.com`
+- `APP_NAME` = `Manugestor IBPAZ`
 
-## Priorities
-Baixa, Media, Alta, Urgente
+## Constants
+- Categories: Eletrica, Hidraulica, Ar Condicionado, Pintura, Alvenaria, Marcenaria, Limpeza, Jardinagem, TI / Informatica, Outros
+- Priorities: Baixa, Media, Alta, Urgente
+- Statuses: pendente, em_andamento, concluida, cancelada
 
-## Statuses
-pendente, em_andamento, concluida, cancelada
+## Tests
+- 21/21 backend pytest passing (auth, orders, photos, email-mock, dashboard)
+- Frontend flows verified: public form (with photos), admin login redirect, dashboard stats, orders tabs, order detail with photo zoom
