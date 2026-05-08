@@ -8,10 +8,16 @@ import uuid
 import string
 import random
 import httpx
+import asyncio
 from pathlib import Path
 from pydantic import BaseModel, Field
 from typing import List, Optional, Literal
 from datetime import datetime, timezone, timedelta
+
+try:
+    import resend  # type: ignore
+except Exception:
+    resend = None
 
 
 ROOT_DIR = Path(__file__).parent
@@ -25,6 +31,14 @@ app = FastAPI()
 api_router = APIRouter(prefix="/api")
 
 EMERGENT_AUTH_URL = "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data"
+
+RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "").strip()
+SENDER_EMAIL = os.environ.get("SENDER_EMAIL", "onboarding@resend.dev").strip()
+ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "").strip()
+APP_NAME = os.environ.get("APP_NAME", "Manugestor IBPAZ").strip()
+
+if RESEND_API_KEY and resend is not None:
+    resend.api_key = RESEND_API_KEY
 
 # ==================== Models ====================
 
@@ -64,6 +78,7 @@ class OrderCreate(BaseModel):
     category: CategoryType
     priority: PriorityType
     description: str
+    photos: Optional[List[str]] = None  # base64 data URLs, max 3
 
 
 class OrderUpdate(BaseModel):
@@ -90,6 +105,7 @@ class Order(BaseModel):
     status: str
     technician: Optional[str] = None
     comments: List[Comment] = []
+    photos: List[str] = []
     created_at: datetime
     updated_at: datetime
 
@@ -132,6 +148,54 @@ async def get_current_user(authorization: Optional[str] = Header(None)) -> dict:
 def serialize_order(doc: dict) -> dict:
     doc.pop("_id", None)
     return doc
+
+
+# ==================== Email helper ====================
+
+async def send_admin_new_order_email(order: dict) -> None:
+    """Notify admin via Resend when a new order is created. No-ops if not configured."""
+    if not RESEND_API_KEY or resend is None or not ADMIN_EMAIL:
+        logger.info("[email-mock] Nova ordem %s — admin email não configurado", order.get("tracking_code"))
+        return
+    photos_count = len(order.get("photos") or [])
+    html = f"""
+    <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;color:#1A1C1B">
+      <div style="background:#233D30;color:#fff;padding:20px;border-radius:12px 12px 0 0">
+        <div style="font-size:11px;letter-spacing:2px;opacity:.8">{APP_NAME.upper()}</div>
+        <h2 style="margin:6px 0 0 0">Nova solicitação aberta</h2>
+      </div>
+      <div style="background:#F9F8F6;padding:20px;border-radius:0 0 12px 12px;border:1px solid #E5E1DA;border-top:none">
+        <p style="margin:0 0 16px 0">Uma nova ordem de serviço foi registrada no sistema.</p>
+        <table style="width:100%;border-collapse:collapse;font-size:14px">
+          <tr><td style="padding:6px 0;color:#5C635F;width:120px">Código</td><td style="padding:6px 0;font-weight:700;color:#233D30">{order['tracking_code']}</td></tr>
+          <tr><td style="padding:6px 0;color:#5C635F">Solicitante</td><td style="padding:6px 0">{order['name']}</td></tr>
+          <tr><td style="padding:6px 0;color:#5C635F">Telefone</td><td style="padding:6px 0">{order['phone']}</td></tr>
+          <tr><td style="padding:6px 0;color:#5C635F">Local</td><td style="padding:6px 0">{order['location']}</td></tr>
+          <tr><td style="padding:6px 0;color:#5C635F">Categoria</td><td style="padding:6px 0">{order['category']}</td></tr>
+          <tr><td style="padding:6px 0;color:#5C635F">Prioridade</td><td style="padding:6px 0;font-weight:700">{order['priority']}</td></tr>
+          {f'<tr><td style="padding:6px 0;color:#5C635F">Fotos</td><td style="padding:6px 0">{photos_count} anexada(s)</td></tr>' if photos_count else ''}
+        </table>
+        <div style="margin-top:18px;padding:14px;background:#fff;border-radius:8px;border:1px solid #E5E1DA">
+          <div style="font-size:11px;font-weight:700;letter-spacing:1.2px;color:#8A928D;margin-bottom:6px">DESCRIÇÃO</div>
+          <div style="font-size:14px;line-height:1.5">{order['description']}</div>
+        </div>
+        <p style="margin:24px 0 0 0;font-size:12px;color:#8A928D">Acesse o painel administrativo para gerenciar esta ordem.</p>
+      </div>
+    </div>
+    """
+    try:
+        await asyncio.to_thread(
+            resend.Emails.send,
+            {
+                "from": SENDER_EMAIL,
+                "to": [ADMIN_EMAIL],
+                "subject": f"[{APP_NAME}] Nova ordem {order['tracking_code']} — {order['priority']}",
+                "html": html,
+            },
+        )
+        logger.info("Admin email sent for order %s", order["tracking_code"])
+    except Exception as e:
+        logger.warning("Failed to send admin email: %s", e)
 
 
 # ==================== Auth ====================
@@ -208,6 +272,7 @@ async def logout(authorization: Optional[str] = Header(None)):
 @api_router.post("/orders", response_model=Order)
 async def create_order(payload: OrderCreate):
     now = datetime.now(timezone.utc)
+    photos = (payload.photos or [])[:3]
     order = {
         "id": str(uuid.uuid4()),
         "tracking_code": generate_tracking_code(),
@@ -220,10 +285,13 @@ async def create_order(payload: OrderCreate):
         "status": "pendente",
         "technician": None,
         "comments": [],
+        "photos": photos,
         "created_at": now,
         "updated_at": now,
     }
     await db.orders.insert_one(order.copy())
+    # Fire and forget admin notification
+    asyncio.create_task(send_admin_new_order_email(order))
     return Order(**serialize_order(order))
 
 

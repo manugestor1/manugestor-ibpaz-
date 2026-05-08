@@ -10,6 +10,9 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  Image,
+  Modal,
+  Pressable,
 } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -29,6 +32,7 @@ export default function OrderDetail() {
   const [busy, setBusy] = useState(false);
   const [tech, setTech] = useState("");
   const [comment, setComment] = useState("");
+  const [photoZoom, setPhotoZoom] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -131,6 +135,24 @@ export default function OrderDetail() {
           <Text style={styles.descBody}>{order.description}</Text>
         </View>
 
+        {order.photos && order.photos.length > 0 && (
+          <View style={styles.card}>
+            <Text style={styles.sectionLabel}>FOTOS ({order.photos.length})</Text>
+            <View style={styles.photosRow}>
+              {order.photos.map((uri, i) => (
+                <TouchableOpacity
+                  key={i}
+                  testID={`photo-${i}`}
+                  onPress={() => setPhotoZoom(uri)}
+                  activeOpacity={0.85}
+                >
+                  <Image source={{ uri }} style={styles.photoThumb} />
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        )}
+
         <View style={styles.card}>
           <Text style={styles.sectionLabel}>ALTERAR STATUS</Text>
           <Text style={styles.hint}>Ao alterar, a ordem move automaticamente para a aba correspondente.</Text>
@@ -219,6 +241,12 @@ export default function OrderDetail() {
           </View>
         </View>
       </ScrollView>
+
+      <Modal visible={!!photoZoom} transparent animationType="fade" onRequestClose={() => setPhotoZoom(null)}>
+        <Pressable style={styles.zoomBackdrop} onPress={() => setPhotoZoom(null)}>
+          {photoZoom && <Image source={{ uri: photoZoom }} style={styles.zoomImage} resizeMode="contain" />}
+        </Pressable>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -292,4 +320,8 @@ const styles = StyleSheet.create({
   comment: { backgroundColor: colors.bg, borderRadius: radius.md, padding: 12, marginBottom: 8 },
   commentAuthor: { fontSize: 12, fontWeight: "700", color: colors.primary, marginBottom: 2 },
   commentText: { fontSize: 13, color: colors.textPrimary, lineHeight: 19 },
+  photosRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  photoThumb: { width: 90, height: 90, borderRadius: radius.md, backgroundColor: colors.surfaceAlt },
+  zoomBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.92)", alignItems: "center", justifyContent: "center" },
+  zoomImage: { width: "100%", height: "80%" },
 });

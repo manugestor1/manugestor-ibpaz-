@@ -14,7 +14,7 @@ import { Wrench, Shield, Clock, ChevronRight, UserCog } from "lucide-react-nativ
 import { colors, radius, spacing } from "../src/theme";
 
 const HERO_IMG =
-  "https://images.unsplash.com/photo-1762967028624-d93c7b343701?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjV8MHwxfHNlYXJjaHwyfHxtb2Rlcm4lMjBjaHVyY2glMjBidWlsZGluZyUyMGFyY2hpdGVjdHVyZXxlbnwwfHx8fDE3NzgxOTQ5OTJ8MA&ixlib=rb-4.1.0&q=85";
+  "https://images.unsplash.com/photo-1473177104440-ffee2f376098?auto=format&fit=crop&w=1200&q=80";
 
 export default function PublicHome() {
   const router = useRouter();

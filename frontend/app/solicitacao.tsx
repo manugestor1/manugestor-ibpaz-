@@ -12,10 +12,12 @@ import {
   Modal,
   Pressable,
   ActivityIndicator,
+  Image,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ChevronLeft, ChevronDown, Check } from "lucide-react-native";
+import * as ImagePicker from "expo-image-picker";
+import { ChevronLeft, ChevronDown, Check, Camera, X, Image as ImageIcon } from "lucide-react-native";
 import { colors, radius, spacing } from "../src/theme";
 import { Categories, Priorities, createOrder } from "../src/api";
 
@@ -29,11 +31,67 @@ export default function SolicitacaoScreen() {
   const [category, setCategory] = useState<string>("");
   const [priority, setPriority] = useState<string>("Media");
   const [description, setDescription] = useState("");
+  const [photos, setPhotos] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [pickerOpen, setPickerOpen] = useState<null | "category" | "priority">(null);
 
   const valid =
     name.trim() && phone.trim() && location.trim() && category && priority && description.trim();
+
+  const pickPhoto = async () => {
+    if (photos.length >= 3) {
+      Alert.alert("Limite atingido", "Você pode anexar no máximo 3 fotos.");
+      return;
+    }
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert("Permissão necessária", "Precisamos acessar suas fotos.");
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        quality: 0.6,
+        base64: true,
+      });
+      if (!result.canceled && result.assets?.[0]?.base64) {
+        const a = result.assets[0];
+        const dataUrl = `data:${a.mimeType || "image/jpeg"};base64,${a.base64}`;
+        setPhotos((p) => [...p, dataUrl]);
+      }
+    } catch {
+      Alert.alert("Erro", "Não foi possível selecionar a foto.");
+    }
+  };
+
+  const takePhoto = async () => {
+    if (photos.length >= 3) {
+      Alert.alert("Limite atingido", "Você pode anexar no máximo 3 fotos.");
+      return;
+    }
+    try {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert("Permissão necessária", "Precisamos acessar sua câmera.");
+        return;
+      }
+      const result = await ImagePicker.launchCameraAsync({
+        quality: 0.6,
+        base64: true,
+      });
+      if (!result.canceled && result.assets?.[0]?.base64) {
+        const a = result.assets[0];
+        const dataUrl = `data:${a.mimeType || "image/jpeg"};base64,${a.base64}`;
+        setPhotos((p) => [...p, dataUrl]);
+      }
+    } catch {
+      Alert.alert("Erro", "Não foi possível abrir a câmera.");
+    }
+  };
+
+  const removePhoto = (idx: number) => {
+    setPhotos((p) => p.filter((_, i) => i !== idx));
+  };
 
   const submit = async () => {
     if (!valid) {
@@ -49,6 +107,7 @@ export default function SolicitacaoScreen() {
         category,
         priority,
         description,
+        photos,
       });
       router.replace({ pathname: "/sucesso", params: { code: order.tracking_code } });
     } catch (e: any) {
@@ -151,6 +210,37 @@ export default function SolicitacaoScreen() {
             onChangeText={setDescription}
             textAlignVertical="top"
           />
+        </Field>
+
+        <Field label={`Fotos (opcional - até 3)`}>
+          <View style={styles.photoRow}>
+            {photos.map((uri, i) => (
+              <View key={i} style={styles.photoWrap}>
+                <Image source={{ uri }} style={styles.photoImg} />
+                <TouchableOpacity
+                  testID={`photo-remove-${i}`}
+                  style={styles.photoRemove}
+                  onPress={() => removePhoto(i)}
+                >
+                  <X size={14} color={colors.white} strokeWidth={2.5} />
+                </TouchableOpacity>
+              </View>
+            ))}
+            {photos.length < 3 && (
+              <View style={styles.photoActions}>
+                <TouchableOpacity testID="photo-gallery" style={styles.photoBtn} onPress={pickPhoto}>
+                  <ImageIcon size={20} color={colors.primary} strokeWidth={2} />
+                  <Text style={styles.photoBtnText}>Galeria</Text>
+                </TouchableOpacity>
+                {Platform.OS !== "web" && (
+                  <TouchableOpacity testID="photo-camera" style={styles.photoBtn} onPress={takePhoto}>
+                    <Camera size={20} color={colors.primary} strokeWidth={2} />
+                    <Text style={styles.photoBtnText}>Câmera</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
+          </View>
         </Field>
       </ScrollView>
 
@@ -306,4 +396,20 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   optionText: { fontSize: 15, color: colors.textPrimary },
+  photoRow: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  photoWrap: { width: 84, height: 84, borderRadius: radius.md, overflow: "hidden", position: "relative" },
+  photoImg: { width: "100%", height: "100%" },
+  photoRemove: {
+    position: "absolute", top: 4, right: 4,
+    width: 22, height: 22, borderRadius: 11, backgroundColor: "rgba(0,0,0,0.6)",
+    alignItems: "center", justifyContent: "center",
+  },
+  photoActions: { flexDirection: "row", gap: 10 },
+  photoBtn: {
+    width: 84, height: 84, borderRadius: radius.md,
+    borderWidth: 1.5, borderColor: colors.border, borderStyle: "dashed",
+    backgroundColor: colors.surface,
+    alignItems: "center", justifyContent: "center", gap: 4,
+  },
+  photoBtnText: { fontSize: 11, color: colors.primary, fontWeight: "600" },
 });

@@ -14,6 +14,7 @@ export type Order = {
   status: OrderStatus;
   technician?: string | null;
   comments: { text: string; author: string; created_at: string }[];
+  photos: string[];
   created_at: string;
   updated_at: string;
 };
@@ -74,6 +75,7 @@ export async function createOrder(payload: {
   category: string;
   priority: string;
   description: string;
+  photos?: string[];
 }): Promise<Order> {
   const res = await fetch(`${BACKEND_URL}/api/orders`, {
     method: "POST",
